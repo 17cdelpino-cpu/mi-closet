@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- viewport-fit=cover para que el fondo cubra el notch/Dynamic Island -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Mi Closet</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#090116">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mi Closet">
+    <!-- apple-touch-icon se inyecta vía canvas al final del script -->
+
+    <style>
+        :root {
+            --glass:      rgba(255,255,255,0.08);
+            --glass-h:    rgba(255,255,255,0.12);
+            --glass-b:    rgba(255,255,255,0.15);
+            --glass-hi:   rgba(255,255,255,0.24);
+            --text:       #ede9ff;
+            --text-2:     rgba(237,233,255,0.50);
+            --text-3:     rgba(237,233,255,0.22);
+            --accent:     #a78bfa;
+            --accent-dim: rgba(167,139,250,0.14);
+            --accent-glow:rgba(167,139,250,0.28);
+            --red:        #ff453a;
+            /* Safe areas */
+            --sat: env(safe-area-inset-top,    0px);
+            --sar: env(safe-area-inset-right,  0px);
+            --sab: env(safe-area-inset-bottom, 0px);
+            --sal: env(safe-area-inset-left,   0px);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html { height: 100%; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+            min-height: 100%;
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+            background-color: #090116;
+            background-image:
+                radial-gradient(ellipse 80% 65% at 5%  -8%,  rgba(120,40,240,0.32) 0%, transparent 52%),
+                radial-gradient(ellipse 65% 55% at 95% 105%, rgba(20,60,185,0.28)  0%, transparent 52%),
+                radial-gradient(ellipse 50% 40% at 75% 20%,  rgba(180,40,240,0.10) 0%, transparent 50%),
+                radial-gradient(ellipse 45% 35% at 25% 80%,  rgba(60,20,200,0.10)  0%, transparent 50%),
+                linear-gradient(162deg, #0c0220 0%, #080a28 55%, #05091b 100%);
+            background-attachment: fixed;
+            /* Evitar bounce scroll en iOS */
+            overscroll-behavior: none;
+        }
+
+        /* ── HEADER ───────────────────────────────── */
+        header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            /* Safe area top + padding base */
+            padding: max(0.9rem, calc(0.6rem + var(--sat))) 1.25rem 0.9rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(9,1,22,0.76);
+            backdrop-filter: blur(32px) saturate(180%);
+            -webkit-backdrop-filter: blur(32px) saturate(180%);
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+        }
+
+        .h-left { display: flex; align-items: center; gap: 0.5rem; }
+
+        #back-btn {
+            display: none;
+            align-items: center;
+            gap: 0.2rem;
+            background: none;
+            border: none;
+            color: var(--accent);
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0.3rem 0.55rem 0.3rem 0.15rem;
+            border-radius: 7px;
+            font-family: inherit;
+            transition: background 0.15s;
+            min-height: 44px;
+        }
+        #back-btn:hover { background: var(--accent-dim); }
+        #back-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+        #h-title { font-size: 0.95rem; font-weight: 700; letter-spacing: -0.2px; }
+
+        .h-right { display: flex; gap: 0.45rem; }
+
+        /* ── BUTTONS ──────────────────────────────── */
+        .btn {
+            padding: 0.46rem 0.95rem;
+            min-height: 44px;
+            border: none;
+            border-radius: 9px;
+            font-size: 0.83rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: inherit;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .btn-glass {
+            background: var(--glass);
+            color: var(--text);
+            border: 1px solid var(--glass-b);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        .btn-glass:hover { background: var(--glass-h); }
+        .btn-accent { background: var(--accent); color: #09011a; font-weight: 700; }
+        .btn-accent:hover { filter: brightness(1.1); }
+
+        /* ── ANIMATION ────────────────────────────── */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(18px) scale(0.93); }
+            to   { opacity: 1; transform: translateY(0)    scale(1); }
+        }
+
+        /* ── LAUNCHPAD ────────────────────────────── */
+        #view-launchpad {
+            padding: 0 1.1rem;
+            padding-bottom: max(3.5rem, calc(2rem + var(--sab)));
+        }
+
+        .hero {
+            padding: 2.4rem 0.5rem 1.8rem;
+            text-align: center;
+        }
+        .hero-num {
+            font-size: clamp(4rem, 15vw, 5.8rem);
+            font-weight: 800;
+            letter-spacing: -6px;
+            line-height: 1;
+            background: linear-gradient(140deg, #fff 20%, rgba(167,139,250,0.75) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .hero-label {
+            font-size: 0.88rem;
+            color: var(--text-2);
+            margin-top: 0.4rem;
+        }
+
+        /* Grid de categorías: 3 columnas base */
+        .lp-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.85rem;
+        }
+        @media (min-width: 480px)  { .lp-grid { grid-template-columns: repeat(4, 1fr); } }
+        @media (min-width: 720px)  { .lp-grid { grid-template-columns: repeat(5, 1fr); } }
+        @media (min-width: 1000px) { .lp-grid { grid-template-columns: repeat(6, 1fr); } }
+
+        /* Category item */
+        .cat-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            animation: fadeUp 0.42s cubic-bezier(0.34,1.28,0.64,1) both;
+            animation-delay: calc(var(--i,0) * 62ms);
+        }
+
+        /* Glass icon */
+        .cat-icon {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 22px;
+            overflow: hidden;
+            position: relative;
+            background: var(--glass);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border: 1px solid var(--glass-b);
+            box-shadow:
+                0 8px 32px rgba(0,0,0,0.5),
+                inset 0 1px 0 var(--glass-hi),
+                inset 0 0 0 0.5px rgba(255,255,255,0.05);
+            transition: transform 0.18s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.18s;
+        }
+        .cat-item:hover .cat-icon {
+            transform: scale(1.06) translateY(-2px);
+            box-shadow:
+                0 22px 55px rgba(0,0,0,0.58),
+                0 0 0 1px rgba(255,255,255,0.22),
+                inset 0 1px 0 var(--glass-hi);
+        }
+        .cat-item:active .cat-icon { transform: scale(0.91); transition-duration: 0.08s; }
+
+        /* Collage */
+        .collage { width: 100%; height: 100%; display: grid; gap: 1px; }
+        .collage.c0 { place-items: center; }
+        .collage.c1 { grid-template-columns: 1fr; }
+        .collage.c2 { grid-template-columns: 1fr 1fr; }
+        .collage.c3 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+        .collage.c4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+        .collage.c3 > *:first-child { grid-row: 1 / 3; }
+
+        .c-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .c-ph  { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; background: rgba(255,255,255,0.03); }
+        .c-emoji { font-size: 3.2rem; }
+
+        .cat-badge {
+            position: absolute; top: 0.4rem; right: 0.4rem;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            color: rgba(255,255,255,0.9);
+            font-size: 0.62rem; font-weight: 700;
+            padding: 0.13rem 0.4rem; border-radius: 20px; line-height: 1.5;
+        }
+
+        .cat-name {
+            font-size: 0.74rem; font-weight: 500;
+            color: var(--text-2); text-align: center;
+        }
+
+        /* Botón "+" con mismo glass + borde punteado */
+        .lp-add {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            animation: fadeUp 0.42s cubic-bezier(0.34,1.28,0.64,1) both;
+            animation-delay: calc(var(--i,0) * 62ms);
+        }
+        .lp-add-icon {
+            width: 100%;
+            aspect-ratio: 1;
+            border-radius: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: var(--text-3);
+            background: var(--glass);
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            border: 1.5px dashed rgba(255,255,255,0.20);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.14);
+            transition: all 0.18s;
+        }
+        .lp-add:hover .lp-add-icon {
+            background: var(--glass-h);
+            border-color: rgba(255,255,255,0.35);
+            color: var(--text-2);
+            transform: scale(1.04);
+        }
+        .lp-add:active .lp-add-icon { transform: scale(0.91); transition-duration: 0.08s; }
+        .lp-add-label { font-size: 0.74rem; font-weight: 500; color: var(--text-3); text-align: center; }
+
+        /* Estado vacío */
+        .lp-welcome {
+            grid-column: 1/-1; text-align: center; padding: 2.5rem 0;
+            animation: fadeUp 0.5s ease both;
+        }
+        .lp-welcome .w-icon { font-size: 2.6rem; margin-bottom: 0.7rem; opacity: 0.4; }
+        .lp-welcome p { color: var(--text-2); font-size: 0.92rem; margin-bottom: 0.28rem; }
+        .lp-welcome small { color: var(--text-3); font-size: 0.79rem; }
+
+        /* ── CATEGORY VIEW ───────────────────────── */
+        #view-category {
+            display: none;
+            padding: 1.5rem 1.1rem;
+            padding-bottom: max(3.5rem, calc(2rem + var(--sab)));
+        }
+
+        .cv-head { margin-bottom: 0.9rem; }
+        .cv-title { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.7px; }
+        .cv-count { font-size: 0.83rem; color: var(--text-2); margin-top: 0.2rem; }
+
+        /* ── FILTROS HORIZONTALES ─────────────────── */
+        .cv-filters {
+            display: flex;
+            gap: 0.5rem;
+            overflow-x: auto;
+            overflow-y: hidden;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: 0.9rem;
+            margin-bottom: 0.15rem;
+            /* Extiende ligeramente hacia los bordes */
+            margin-left: -1.1rem;
+            margin-right: -1.1rem;
+            padding-left: 1.1rem;
+            padding-right: 1.1rem;
+        }
+        .cv-filters::-webkit-scrollbar { display: none; }
+
+        .filter-tab {
+            flex-shrink: 0;
+            padding: 0.35rem 0.85rem;
+            min-height: 34px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.12);
+            background: rgba(255,255,255,0.06);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-2);
+            cursor: pointer;
+            white-space: nowrap;
+            font-family: inherit;
+            transition: all 0.15s;
+            display: flex;
+            align-items: center;
+        }
+        .filter-tab.active {
+            background: rgba(167,139,250,0.18);
+            border-color: var(--accent);
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .filter-tab:hover:not(.active) {
+            background: rgba(255,255,255,0.09);
+            color: var(--text);
+        }
+
+        /* Grid de prendas */
+        .items-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+            gap: 1rem;
+        }
+        @media (max-width: 380px) {
+            .items-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+        }
+
+        .item-card {
+            background: var(--glass);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--glass-b);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.35), inset 0 1px 0 var(--glass-hi);
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            transition: transform 0.15s, box-shadow 0.15s;
+            animation: fadeUp 0.38s cubic-bezier(0.34,1.28,0.64,1) both;
+            animation-delay: calc(var(--i,0) * 50ms);
+        }
+        .item-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 14px 38px rgba(0,0,0,0.5), inset 0 1px 0 var(--glass-hi);
+        }
+
+        /* Media wrapper – garantiza height correcta en Safari */
+        .item-media {
+            width: 100%;
+            aspect-ratio: 3 / 4;
+            position: relative;
+            overflow: hidden;
+        }
+        .item-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .item-ph {
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            gap: 0.4rem; padding: 0.85rem 0.65rem;
+            position: relative;
+            background: rgba(255,255,255,0.025);
+        }
+        .ph-emoji { font-size: 2.4rem; line-height: 1; }
+        .ph-name {
+            font-size: 0.71rem; color: var(--text-2); text-align: center;
+            font-weight: 500; line-height: 1.3;
+            overflow: hidden; display: -webkit-box;
+            -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+            word-break: break-word; max-width: 100%;
+        }
+        .ph-cam {
+            position: absolute; bottom: 0.5rem; right: 0.5rem;
+            font-size: 0.9rem; opacity: 0.28; line-height: 1;
+        }
+
+        .item-info { padding: 0.6rem 0.7rem 0.7rem; }
+        .item-name { font-size: 0.84rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .item-sub  { font-size: 0.72rem; color: var(--text-2); margin-top: 0.1rem; }
+
+        .item-del {
+            position: absolute; top: 0.45rem; right: 0.45rem;
+            width: 28px; height: 28px;
+            background: rgba(0,0,0,0.68);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+            border: none; border-radius: 50%; cursor: pointer;
+            font-size: 0.65rem; display: none;
+            align-items: center; justify-content: center;
+            color: rgba(255,255,255,0.55); transition: all 0.15s; font-family: inherit;
+        }
+        .item-card:hover .item-del { display: flex; }
+        /* En touch, mostrar siempre el botón de borrar */
+        @media (hover: none) { .item-del { display: flex; } }
+        .item-del:hover { background: var(--red); color: #fff; }
+
+        .cv-empty { grid-column: 1/-1; text-align: center; padding: 5rem 1rem; }
+        .cv-empty .big { font-size: 3.2rem; margin-bottom: 0.7rem; opacity: 0.3; }
+        .cv-empty p { color: var(--text-2); font-size: 0.93rem; margin-bottom: 0.28rem; }
+        .cv-empty small { color: var(--text-3); font-size: 0.78rem; }
+
+        /* ── MODALS / SHEETS ──────────────────────── */
+        .overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            z-index: 300;
+            align-items: flex-end; justify-content: center;
+        }
+        .overlay.on { display: flex; }
+
+        .sheet {
+            background: rgba(16,8,42,0.90);
+            backdrop-filter: blur(32px) saturate(200%);
+            -webkit-backdrop-filter: blur(32px) saturate(200%);
+            border: 1px solid rgba(255,255,255,0.11);
+            border-bottom: none;
+            border-radius: 24px 24px 0 0;
+            box-shadow: 0 -8px 48px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+            /* Padding + safe area inferior */
+            padding: 0 1.5rem max(2.5rem, calc(1.5rem + var(--sab)));
+            width: 100%; max-width: 560px; max-height: 93vh;
+            overflow-y: auto;
+            animation: sheetUp 0.28s cubic-bezier(0.32,0.72,0,1);
+        }
+        @keyframes sheetUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to   { transform: translateY(0);    opacity: 1; }
+        }
+
+        .sh-handle {
+            width: 36px; height: 4px; background: rgba(255,255,255,0.16);
+            border-radius: 2px; margin: 1.1rem auto 1.5rem;
+        }
+        .sh-title { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 1.4rem; }
+
+        /* Form */
+        .fg { margin-bottom: 1.05rem; }
+        label {
+            display: block; font-size: 0.69rem; font-weight: 700;
+            color: var(--text-2); margin-bottom: 0.38rem;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        .label-opt { font-weight: 400; color: var(--text-3); text-transform: none; letter-spacing: 0; font-size: 0.69rem; }
+
+        input[type="text"], select {
+            width: 100%; padding: 0.72rem 1rem;
+            background: rgba(255,255,255,0.055);
+            border: 1px solid rgba(255,255,255,0.11);
+            border-radius: 11px; font-size: 0.96rem;
+            color: var(--text); font-family: inherit;
+            -webkit-appearance: none; transition: border-color 0.15s;
+        }
+        input[type="text"]::placeholder { color: var(--text-3); }
+        input[type="text"]:focus, select:focus { outline: none; border-color: var(--accent); }
+        select option { background: #12082c; }
+        select optgroup { background: #0e0623; }
+
+        /* Upload */
+        .upload-zone {
+            background: rgba(255,255,255,0.04);
+            border: 1.5px dashed rgba(255,255,255,0.14);
+            border-radius: 14px; min-height: 104px;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            gap: 0.35rem; cursor: pointer; position: relative;
+            transition: border-color 0.15s, background 0.15s;
+            text-align: center; padding: 1.15rem 1rem;
+        }
+        .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: var(--accent-dim); }
+        .upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+        .uz-icon { font-size: 1.8rem; }
+        .uz-hint { font-size: 0.81rem; color: var(--text-2); }
+        .uz-hint small { display: block; color: var(--text-3); font-size: 0.71rem; margin-top: 0.1rem; }
+        #foto-preview { width: 100%; max-height: 210px; object-fit: contain; border-radius: 8px; display: none; }
+
+        .paste-tip { font-size: 0.73rem; color: var(--text-3); margin-top: 0.36rem; text-align: center; }
+        kbd {
+            background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 4px; padding: 0.06rem 0.34rem; font-family: inherit; font-size: 0.7rem; color: var(--text-2);
+        }
+
+        .sh-footer {
+            display: flex; gap: 0.55rem; justify-content: flex-end;
+            margin-top: 1.4rem; padding-top: 1rem;
+            border-top: 1px solid rgba(255,255,255,0.07);
+        }
+
+        /* Outfit */
+        .outfit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(115px, 1fr)); gap: 0.85rem; margin: 1.2rem 0 0.5rem; }
+        .oi { text-align: center; }
+        .oi img, .oi-ph { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; display: block; }
+        .oi-ph { background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+        .oi-name { font-size: 0.76rem; font-weight: 600; margin-top: 0.3rem; }
+        .oi-cat  { font-size: 0.68rem; color: var(--text-2); }
+        .outfit-msg { text-align: center; color: var(--text-2); font-size: 0.8rem; padding: 0.3rem 0; }
+        .outfit-err {
+            text-align: center; color: #ff9f7f;
+            background: rgba(255,80,40,0.07); border: 1px solid rgba(255,80,40,0.13);
+            border-radius: 12px; padding: 1.5rem; font-size: 0.9rem; line-height: 1.65; margin: 1rem 0;
+        }
+        .btn-outfit {
+            background: linear-gradient(135deg, var(--accent) 0%, #c4b5fd 100%);
+            color: #09011a; font-weight: 800; border-radius: 50px; padding: 0.62rem 1.5rem;
+            font-size: 0.9rem; border: none; cursor: pointer; font-family: inherit;
+            box-shadow: 0 4px 18px var(--accent-glow); transition: all 0.18s;
+        }
+        .btn-outfit:hover { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 6px 26px var(--accent-glow); }
+
+        /* ── RESPONSIVE (móvil) ───────────────────── */
+        @media (max-width: 400px) {
+            .lp-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+            .hero-num { letter-spacing: -4px; }
+            header { padding-left: 1rem; padding-right: 1rem; }
+            #view-launchpad, #view-category { padding-left: 0.9rem; padding-right: 0.9rem; }
+            .cv-filters { margin-left: -0.9rem; margin-right: -0.9rem; padding-left: 0.9rem; padding-right: 0.9rem; }
+            .sheet { padding-left: 1.1rem; padding-right: 1.1rem; }
+        }
+
+        @media (min-width: 640px) {
+            .overlay { align-items: center; padding: 1.5rem; }
+            .sheet { border-radius: 22px; max-height: 88vh; border-bottom: 1px solid rgba(255,255,255,0.11); }
+        }
+
+        /* ── LOCK SCREEN ─────────────────────────── */
+        #lock-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: max(2rem, calc(1.5rem + var(--sat))) 1.5rem max(2rem, calc(1.5rem + var(--sab)));
+            background-color: #090116;
+            background-image:
+                radial-gradient(ellipse 80% 65% at 5%  -8%,  rgba(120,40,240,0.32) 0%, transparent 52%),
+                radial-gradient(ellipse 65% 55% at 95% 105%, rgba(20,60,185,0.28)  0%, transparent 52%),
+                radial-gradient(ellipse 50% 40% at 75% 20%,  rgba(180,40,240,0.10) 0%, transparent 50%),
+                radial-gradient(ellipse 45% 35% at 25% 80%,  rgba(60,20,200,0.10)  0%, transparent 50%),
+                linear-gradient(162deg, #0c0220 0%, #080a28 55%, #05091b 100%);
+        }
+        #lock-screen.fade-out {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+        }
+
+        .lock-card {
+            width: 100%;
+            max-width: 360px;
+            background: rgba(255,255,255,0.07);
+            backdrop-filter: blur(32px) saturate(180%);
+            -webkit-backdrop-filter: blur(32px) saturate(180%);
+            border: 1px solid rgba(255,255,255,0.13);
+            border-radius: 26px;
+            box-shadow: 0 24px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.18);
+            padding: 2.8rem 2rem 2.2rem;
+            text-align: center;
+            animation: fadeUp 0.5s cubic-bezier(0.34,1.28,0.64,1) both;
+        }
+        @keyframes lockShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60%  { transform: translateX(-9px); }
+            40%, 80%  { transform: translateX(9px); }
+        }
+        .lock-card.shake { animation: lockShake 0.38s ease; }
+
+        .lock-icon-wrap {
+            width: 80px; height: 80px;
+            margin: 0 auto 1.2rem;
+            background: linear-gradient(135deg, rgba(91,33,182,0.65), rgba(30,58,138,0.65));
+            border: 1px solid rgba(255,255,255,0.16);
+            border-radius: 22px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 2.6rem;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.2);
+        }
+        .lock-app-name {
+            font-size: 1.55rem; font-weight: 800; letter-spacing: -0.5px;
+            margin-bottom: 0.25rem;
+        }
+        .lock-sub {
+            font-size: 0.86rem; color: var(--text-2);
+            margin-bottom: 1.9rem;
+        }
+
+        #lock-input {
+            width: 100%;
+            padding: 0.82rem 1rem;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.14);
+            border-radius: 13px;
+            font-size: 1rem;
+            color: var(--text);
+            font-family: inherit;
+            text-align: center;
+            letter-spacing: 0.18em;
+            -webkit-appearance: none;
+            transition: border-color 0.15s;
+            margin-bottom: 0.65rem;
+        }
+        #lock-input:focus { outline: none; border-color: var(--accent); }
+        #lock-input::placeholder { letter-spacing: 0; color: var(--text-3); }
+        #lock-input.input-error { border-color: var(--red); }
+
+        .lock-error {
+            font-size: 0.81rem;
+            color: #ff6b6b;
+            min-height: 1.1rem;
+            margin-bottom: 0.8rem;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .lock-error.visible { opacity: 1; }
+
+        .lock-btn {
+            width: 100%;
+            padding: 0.82rem 1rem;
+            background: var(--accent);
+            color: #09011a;
+            font-size: 0.97rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 13px;
+            cursor: pointer;
+            font-family: inherit;
+            min-height: 44px;
+            transition: filter 0.15s, transform 0.1s;
+        }
+        .lock-btn:hover  { filter: brightness(1.1); }
+        .lock-btn:active { transform: scale(0.97); filter: brightness(0.95); }
+    </style>
+</head>
+<body>
+
+<!-- ── LOCK SCREEN ──────────────────────────────────── -->
+<div id="lock-screen">
+    <div class="lock-card">
+        <div class="lock-icon-wrap">👗</div>
+        <div class="lock-app-name">Mi Closet</div>
+        <div class="lock-sub">Ingresa tu contraseña para continuar</div>
+        <input type="password" id="lock-input" placeholder="Contraseña"
+               maxlength="50" autocomplete="current-password">
+        <div class="lock-error" id="lock-error">Contraseña incorrecta</div>
+        <button class="lock-btn" onclick="verificarClave()">Entrar</button>
+    </div>
+</div>
+
+<!-- ── HEADER ─────────────────────────────────────── -->
+<header>
+    <div class="h-left">
+        <button id="back-btn" onclick="irALaunchpad()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            Volver
+        </button>
+        <div id="h-title">Mi Closet</div>
+    </div>
+    <div class="h-right">
+        <button class="btn btn-glass" onclick="abrirOutfit()">✨ Outfit</button>
+        <button class="btn btn-accent" onclick="abrirAgregar()">+ Agregar</button>
+    </div>
+</header>
+
+<!-- ── LAUNCHPAD ──────────────────────────────────── -->
+<div id="view-launchpad">
+    <div class="hero">
+        <div class="hero-num" id="hero-num">0</div>
+        <div class="hero-label" id="hero-label">prendas en tu closet</div>
+    </div>
+    <div class="lp-grid" id="lp-grid"></div>
+</div>
+
+<!-- ── CATEGORY VIEW ──────────────────────────────── -->
+<div id="view-category">
+    <div class="cv-head">
+        <div class="cv-title" id="cv-title">—</div>
+        <div class="cv-count" id="cv-count"></div>
+    </div>
+    <!-- Filtros horizontales por subcategoría -->
+    <div class="cv-filters" id="cv-filters"></div>
+    <div class="items-grid" id="items-grid"></div>
+</div>
+
+<!-- ── MODAL: Agregar prenda ──────────────────────── -->
+<div class="overlay" id="overlay-agregar">
+    <div class="sheet">
+        <div class="sh-handle"></div>
+        <div class="sh-title">Agregar prenda</div>
+
+        <div class="fg">
+            <label>Foto <span class="label-opt">(opcional)</span></label>
+            <div class="upload-zone" id="upload-zone">
+                <input type="file" id="foto-input" accept="image/*" onchange="previsualizarFoto(this)">
+                <div id="uz-ph">
+                    <div class="uz-icon">📷</div>
+                    <div class="uz-hint">Toca para subir una foto<small>JPG, PNG, HEIC…</small></div>
+                </div>
+                <img id="foto-preview" alt="Vista previa">
+            </div>
+            <div class="paste-tip">Pegar imagen con <kbd>⌘</kbd> + <kbd>V</kbd></div>
+        </div>
+
+        <div class="fg">
+            <label>Nombre</label>
+            <input type="text" id="nombre-input" placeholder="Ej: Polera blanca básica" maxlength="50">
+        </div>
+
+        <div class="fg">
+            <label>Categoría</label>
+            <select id="categoria-input">
+                <option value="">— Selecciona —</option>
+                <optgroup label="Parte superior">
+                    <option>Polera</option><option>Camiseta</option>
+                    <option>Blusa</option><option>Camisa</option>
+                </optgroup>
+                <optgroup label="Parte inferior">
+                    <option>Pantalón</option><option>Jeans</option>
+                    <option>Falda</option><option>Shorts</option>
+                </optgroup>
+                <optgroup label="Conjunto">
+                    <option>Vestido</option><option>Mono</option>
+                </optgroup>
+                <optgroup label="Abrigo">
+                    <option>Chaqueta</option><option>Abrigo</option>
+                    <option>Cárdigan</option><option>Sweater</option>
+                </optgroup>
+                <optgroup label="Calzado">
+                    <option>Zapatos</option><option>Zapatillas</option>
+                    <option>Sandalias</option><option>Botas</option><option>Tacones</option>
+                </optgroup>
+                <optgroup label="Accesorios">
+                    <option>Bolso</option><option>Cinturón</option>
+                    <option>Sombrero</option><option>Bufanda</option><option>Joyería</option>
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="sh-footer">
+            <button class="btn btn-glass" onclick="cerrarAgregar()">Cancelar</button>
+            <button class="btn btn-accent" onclick="guardarPrenda()">Guardar prenda</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── MODAL: Outfit ───────────────────────────────── -->
+<div class="overlay" id="overlay-outfit">
+    <div class="sheet">
+        <div class="sh-handle"></div>
+        <div class="sh-title">✨ Tu outfit del día</div>
+        <div id="outfit-content"></div>
+        <div class="sh-footer">
+            <button class="btn btn-glass" onclick="cerrarOutfit()">Cerrar</button>
+            <button class="btn-outfit" onclick="generarOutfit()">🎲 Otro outfit</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── HELPERS ───────────────────────────────────────────────
+const el    = id  => document.getElementById(id);
+const mkDiv = cls => { const d = document.createElement('div'); if (cls) d.className = cls; return d; };
+
+// ── LOCK SCREEN ───────────────────────────────────────────
+const CLAVE   = 'micloset2025';
+const SES_KEY = 'mi-closet-auth';
+
+function verificarClave() {
+    const input = el('lock-input');
+    const errEl = el('lock-error');
+    const card  = document.querySelector('.lock-card');
+
+    if (input.value === CLAVE) {
+        sessionStorage.setItem(SES_KEY, '1');
+        const screen = el('lock-screen');
+        screen.classList.add('fade-out');
+        setTimeout(() => { screen.style.display = 'none'; }, 360);
+    } else {
+        input.classList.add('input-error');
+        errEl.classList.add('visible');
+        card.classList.remove('shake');
+        void card.offsetWidth;
+        card.classList.add('shake');
+        input.value = '';
+        setTimeout(() => { input.classList.remove('input-error'); input.focus(); }, 400);
+    }
+}
+
+el('lock-input').addEventListener('keydown', e => { if (e.key === 'Enter') verificarClave(); });
+
+(function initLock() {
+    if (sessionStorage.getItem(SES_KEY)) {
+        el('lock-screen').style.display = 'none';
+    } else {
+        setTimeout(() => el('lock-input').focus(), 120);
+    }
+})();
+
+// ── CONSTANTS ─────────────────────────────────────────────
+const KEY = 'mi-closet-v1';
+
+const GRUPOS = [
+    { id:'superior',   label:'Superior',   emoji:'👕', cats:['Polera','Camiseta','Blusa','Camisa'] },
+    { id:'inferior',   label:'Inferior',   emoji:'👖', cats:['Pantalón','Jeans','Falda','Shorts'] },
+    { id:'conjuntos',  label:'Conjuntos',  emoji:'👗', cats:['Vestido','Mono'] },
+    { id:'abrigos',    label:'Abrigos',    emoji:'🧥', cats:['Chaqueta','Abrigo','Cárdigan','Sweater'] },
+    { id:'calzado',    label:'Calzado',    emoji:'👟', cats:['Zapatos','Zapatillas','Sandalias','Botas','Tacones'] },
+    { id:'accesorios', label:'Accesorios', emoji:'👜', cats:['Bolso','Cinturón','Sombrero','Bufanda','Joyería'] },
+];
+const G     = Object.fromEntries(GRUPOS.map(g => [g.id, g]));
+const CAT_G = {};
+GRUPOS.forEach(g => g.cats.forEach(c => (CAT_G[c] = g.id)));
+
+const OF = {
+    superior: ['Polera','Camiseta','Blusa','Camisa'],
+    inferior: ['Pantalón','Jeans','Falda','Shorts'],
+    conjunto: ['Vestido','Mono'],
+    abrigo:   ['Chaqueta','Abrigo','Cárdigan','Sweater'],
+    calzado:  ['Zapatos','Zapatillas','Sandalias','Botas','Tacones'],
+    accesorio:['Bolso','Cinturón','Sombrero','Bufanda','Joyería'],
+};
+const ofG = cat => { for (const [k,v] of Object.entries(OF)) if (v.includes(cat)) return k; return 'otro'; };
+
+// ── STORAGE ───────────────────────────────────────────────
+const leer   = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+const salvar = list => {
+    try { localStorage.setItem(KEY, JSON.stringify(list)); }
+    catch(e) { if (e.name==='QuotaExceededError') alert('Almacenamiento lleno. Elimina prendas o usa fotos más pequeñas.'); }
+};
+
+// ── STATE ─────────────────────────────────────────────────
+let vista     = 'launchpad';
+let gActual   = null;
+let subFiltro = 'all';
+let foto64    = null;
+
+// ── NAVIGATION ────────────────────────────────────────────
+function irACategoria(gid) {
+    gActual   = gid;
+    subFiltro = 'all';            // reset filtro al entrar
+    vista     = 'category';
+    const g   = G[gid];
+    el('view-launchpad').style.display = 'none';
+    el('view-category').style.display  = 'block';
+    el('back-btn').style.display       = 'flex';
+    el('h-title').textContent          = g.label;
+    el('cv-title').textContent         = g.label;
+    renderCV();
+}
+
+function irALaunchpad() {
+    gActual = null;
+    vista   = 'launchpad';
+    el('view-category').style.display  = 'none';
+    el('view-launchpad').style.display = 'block';
+    el('back-btn').style.display       = 'none';
+    el('h-title').textContent          = 'Mi Closet';
+    renderLP();
+}
+
+// ── LAUNCHPAD ─────────────────────────────────────────────
+function renderLP() {
+    const prendas = leer();
+    const grid    = el('lp-grid');
+
+    el('hero-num').textContent   = prendas.length;
+    el('hero-label').textContent = prendas.length === 1 ? 'prenda en tu closet' : 'prendas en tu closet';
+
+    grid.innerHTML = '';
+    const conItems = GRUPOS.filter(g => prendas.some(p => CAT_G[p.categoria] === g.id));
+
+    if (conItems.length === 0) {
+        const w = mkDiv('lp-welcome');
+        const icon = mkDiv('w-icon'); icon.textContent = '✨';
+        const p    = document.createElement('p'); p.textContent = 'Tu closet te espera';
+        const sm   = document.createElement('small'); sm.textContent = 'Agrega tu primera prenda para comenzar';
+        w.appendChild(icon); w.appendChild(p); w.appendChild(sm);
+        grid.appendChild(w);
+    } else {
+        conItems.forEach((g, i) => {
+            const items = prendas.filter(p => CAT_G[p.categoria] === g.id);
+            grid.appendChild(mkCatItem(g, items, i));
+        });
+    }
+    grid.appendChild(mkAddBtn(conItems.length));
+}
+
+function mkCatItem(g, items, idx) {
+    const wrap    = mkDiv('cat-item');
+    wrap.style.setProperty('--i', idx);
+    wrap.addEventListener('click', () => irACategoria(g.id));
+
+    const icon    = mkDiv('cat-icon');
+    const withPh  = items.filter(p => p.foto);
+    const ordered = [...withPh, ...items.filter(p => !p.foto)];
+    const n       = Math.min(ordered.length, 4);
+    const collage = mkDiv(`collage c${n}`);
+
+    if (n === 0) {
+        const span = document.createElement('span');
+        span.className = 'c-emoji'; span.textContent = g.emoji;
+        collage.appendChild(span);
+    } else {
+        ordered.slice(0, n).forEach(p => {
+            if (p.foto) {
+                const img = document.createElement('img');
+                img.className = 'c-img'; img.src = p.foto; img.alt = p.nombre;
+                collage.appendChild(img);
+            } else {
+                const ph = mkDiv('c-ph'); ph.textContent = g.emoji;
+                collage.appendChild(ph);
+            }
+        });
+    }
+    icon.appendChild(collage);
+
+    const badge = mkDiv('cat-badge'); badge.textContent = items.length;
+    icon.appendChild(badge);
+
+    const name = mkDiv('cat-name'); name.textContent = g.label;
+    wrap.appendChild(icon);
+    wrap.appendChild(name);
+    return wrap;
+}
+
+function mkAddBtn(idx) {
+    const wrap  = mkDiv('lp-add');
+    wrap.style.setProperty('--i', idx);
+    wrap.addEventListener('click', () => abrirAgregar());
+    const icon  = mkDiv('lp-add-icon'); icon.textContent = '+';
+    const label = mkDiv('lp-add-label'); label.textContent = 'Nueva prenda';
+    wrap.appendChild(icon); wrap.appendChild(label);
+    return wrap;
+}
+
+// ── FILTROS DE SUBCATEGORÍA ───────────────────────────────
+function renderFiltros(todasPrendas) {
+    const filtersEl = el('cv-filters');
+    const subcats   = [...new Set(todasPrendas.map(p => p.categoria))].sort();
+
+    // Solo muestra filtros si hay más de una subcategoría con items
+    if (subcats.length <= 1) { filtersEl.innerHTML = ''; return; }
+
+    filtersEl.innerHTML = '';
+
+    const mkTab = (value, label) => {
+        const btn = document.createElement('button');
+        btn.className = 'filter-tab' + (subFiltro === value ? ' active' : '');
+        btn.textContent = label;
+        btn.addEventListener('click', () => { subFiltro = value; renderCV(); });
+        filtersEl.appendChild(btn);
+    };
+
+    mkTab('all', 'Todas');
+    subcats.forEach(cat => mkTab(cat, cat));
+}
+
+// ── CATEGORY VIEW ─────────────────────────────────────────
+function renderCV() {
+    const g            = G[gActual];
+    const todasPrendas = leer().filter(p => CAT_G[p.categoria] === gActual);
+    const prendas      = subFiltro === 'all'
+        ? todasPrendas
+        : todasPrendas.filter(p => p.categoria === subFiltro);
+    const grid         = el('items-grid');
+
+    el('cv-count').textContent = todasPrendas.length
+        ? `${todasPrendas.length} prenda${todasPrendas.length !== 1 ? 's' : ''}`
+        : '';
+
+    renderFiltros(todasPrendas);
+
+    grid.innerHTML = '';
+
+    if (!prendas.length) {
+        const empty = mkDiv('cv-empty');
+        const big   = mkDiv('big');            big.textContent = g.emoji;
+        const p     = document.createElement('p'); p.textContent = todasPrendas.length
+            ? 'No hay prendas en esta subcategoría'
+            : 'Aún no hay prendas aquí';
+        const sm    = document.createElement('small'); sm.textContent = todasPrendas.length
+            ? 'Prueba otro filtro'
+            : 'Toca "+ Agregar" para añadir';
+        empty.appendChild(big); empty.appendChild(p); empty.appendChild(sm);
+        grid.appendChild(empty);
+        return;
+    }
+
+    prendas.forEach((p, i) => grid.appendChild(mkItemCard(p, i)));
+}
+
+// ── ITEM CARD ─────────────────────────────────────────────
+function mkItemCard(p, idx) {
+    const card   = mkDiv('item-card');
+    card.style.setProperty('--i', idx);
+    const gEmoji = G[CAT_G[p.categoria]]?.emoji || '👕';
+
+    const media = mkDiv('item-media');
+
+    if (p.foto) {
+        const img   = document.createElement('img');
+        img.className = 'item-img'; img.src = p.foto; img.alt = p.nombre; img.loading = 'lazy';
+        media.appendChild(img);
+    } else {
+        const ph  = mkDiv('item-ph');
+        const emo = document.createElement('span'); emo.className = 'ph-emoji'; emo.textContent = gEmoji;
+        const nm  = document.createElement('span'); nm.className  = 'ph-name';  nm.textContent  = p.nombre;
+        const cam = mkDiv('ph-cam'); cam.textContent = '📷';
+        ph.appendChild(emo); ph.appendChild(nm); ph.appendChild(cam);
+        media.appendChild(ph);
+    }
+
+    const del = document.createElement('button');
+    del.className = 'item-del'; del.textContent = '✕';
+    del.addEventListener('click', e => { e.stopPropagation(); eliminar(p.id); });
+
+    const info = mkDiv('item-info');
+    const nm2  = mkDiv('item-name'); nm2.textContent = p.nombre;
+    const sub  = mkDiv('item-sub');  sub.textContent  = p.categoria;
+    info.appendChild(nm2); info.appendChild(sub);
+
+    card.appendChild(media); card.appendChild(del); card.appendChild(info);
+    return card;
+}
+
+function eliminar(id) {
+    if (!confirm('¿Eliminar esta prenda?')) return;
+    salvar(leer().filter(p => p.id !== id));
+    if (subFiltro !== 'all') {
+        // Si el filtro activo queda vacío, resetear a "Todas"
+        const quedan = leer().filter(p => CAT_G[p.categoria] === gActual && p.categoria === subFiltro);
+        if (!quedan.length) subFiltro = 'all';
+    }
+    renderCV();
+}
+
+// ── MODAL: AGREGAR ────────────────────────────────────────
+function abrirAgregar() {
+    if (gActual) {
+        const first = G[gActual].cats[0];
+        const sel   = el('categoria-input');
+        for (const opt of sel.options) {
+            if (opt.value === first) { opt.selected = true; break; }
+        }
+    }
+    el('overlay-agregar').classList.add('on');
+    setTimeout(() => el('nombre-input').focus(), 80);
+}
+
+function cerrarAgregar() {
+    el('overlay-agregar').classList.remove('on');
+    el('nombre-input').value         = '';
+    el('categoria-input').value      = '';
+    el('foto-input').value           = '';
+    el('foto-preview').style.display = 'none';
+    el('uz-ph').style.display        = '';
+    foto64 = null;
+}
+
+function guardarPrenda() {
+    const nombre    = el('nombre-input').value.trim();
+    const categoria = el('categoria-input').value;
+    if (!nombre)    { alert('Por favor ingresa un nombre.'); el('nombre-input').focus(); return; }
+    if (!categoria) { alert('Por favor selecciona una categoría.'); el('categoria-input').focus(); return; }
+
+    const lista = leer();
+    lista.push({ id: Date.now().toString(), nombre, categoria, foto: foto64 || null, agregada: new Date().toISOString() });
+    salvar(lista);
+    cerrarAgregar();
+    if (vista === 'category') renderCV();
+    renderLP();
+}
+
+// ── COMPRESIÓN DE IMÁGENES ────────────────────────────────
+// Redimensiona a máx 900px y convierte a JPEG al 78% de calidad
+// Reduce archivos de varios MB a ~50-120 KB típicamente
+function comprimirImagen(file, cb) {
+    const MAX     = 900;
+    const QUALITY = 0.78;
+    const img     = new Image();
+    const url     = URL.createObjectURL(file);
+
+    img.onload = () => {
+        URL.revokeObjectURL(url);
+        let w = img.naturalWidth;
+        let h = img.naturalHeight;
+        if (w > MAX || h > MAX) {
+            const r = Math.min(MAX / w, MAX / h);
+            w = Math.round(w * r);
+            h = Math.round(h * r);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(canvas.toDataURL('image/jpeg', QUALITY));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+}
+
+function previsualizarFoto(input) {
+    if (input.files[0]) cargarArchivo(input.files[0]);
+}
+
+function cargarArchivo(file) {
+    if (!file.type.startsWith('image/')) return;
+    comprimirImagen(file, data => {
+        if (!data) return;
+        foto64 = data;
+        el('foto-preview').src           = foto64;
+        el('foto-preview').style.display = 'block';
+        el('uz-ph').style.display        = 'none';
+    });
+}
+
+// Paste ⌘+V
+document.addEventListener('paste', e => {
+    if (!el('overlay-agregar').classList.contains('on')) return;
+    for (const item of e.clipboardData.items) {
+        if (item.type.startsWith('image/')) { e.preventDefault(); cargarArchivo(item.getAsFile()); break; }
+    }
+});
+
+// Drag & drop
+const zone = el('upload-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f?.type.startsWith('image/')) cargarArchivo(f);
+});
+
+// ── OUTFIT ────────────────────────────────────────────────
+function abrirOutfit() { el('overlay-outfit').classList.add('on'); generarOutfit(); }
+function cerrarOutfit() { el('overlay-outfit').classList.remove('on'); }
+
+function generarOutfit() {
+    const prendas = leer();
+    const content = el('outfit-content');
+    const outfit  = buildOutfit(prendas);
+
+    if (!outfit) {
+        content.innerHTML = `<div class="outfit-err">
+            😅 Necesitas al menos una <strong>prenda superior</strong> (o vestido/mono)
+            para generar un outfit.<br><br>Agrega más prendas a tu closet.
+        </div>`; return;
+    }
+
+    const items = outfit.map(p => {
+        const gEmoji = G[CAT_G[p.categoria]]?.emoji || '👕';
+        return `<div class="oi">
+            ${p.foto ? `<img src="${p.foto}" alt="">` : `<div class="oi-ph">${gEmoji}</div>`}
+            <div class="oi-name">${p.nombre}</div>
+            <div class="oi-cat">${p.categoria}</div>
+        </div>`;
+    }).join('');
+
+    content.innerHTML = `
+        <div class="outfit-grid">${items}</div>
+        <p class="outfit-msg">${outfit.length} pieza${outfit.length !== 1 ? 's' : ''} combinadas para tu look ✦</p>`;
+}
+
+function buildOutfit(prendas) {
+    if (!prendas.length) return null;
+    const por = {};
+    prendas.forEach(p => { const g = ofG(p.categoria); (por[g] = por[g] || []).push(p); });
+    const rand = g => { const a = por[g]; return a?.length ? a[Math.floor(Math.random() * a.length)] : null; };
+
+    const out  = [];
+    const hayC = !!por.conjunto?.length;
+    const hayS = !!por.superior?.length;
+    const useC = hayC && (!hayS || Math.random() < 0.4);
+
+    if (useC)      out.push(rand('conjunto'));
+    else if (hayS) { out.push(rand('superior')); const i = rand('inferior'); if (i) out.push(i); }
+    else if (hayC) out.push(rand('conjunto'));
+    else return null;
+
+    if (por.abrigo?.length    && Math.random() < 0.5) out.push(rand('abrigo'));
+    const cal = rand('calzado'); if (cal) out.push(cal);
+    if (por.accesorio?.length && Math.random() < 0.4) out.push(rand('accesorio'));
+
+    return out.length ? out : null;
+}
+
+// ── CLOSE ON OVERLAY + ESC ────────────────────────────────
+['overlay-agregar','overlay-outfit'].forEach(id => {
+    el(id).addEventListener('click', e => {
+        if (e.target === el(id))
+            id === 'overlay-agregar' ? cerrarAgregar() : cerrarOutfit();
+    });
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { cerrarAgregar(); cerrarOutfit(); }
+});
+
+// ── PWA: Ícono apple-touch-icon generado vía canvas ───────
+(function() {
+    try {
+        const S = 180;
+        const c = document.createElement('canvas');
+        c.width = c.height = S;
+        const ctx = c.getContext('2d');
+
+        // Fondo degradado
+        const g = ctx.createLinearGradient(0, 0, S, S);
+        g.addColorStop(0,   '#5b21b6');
+        g.addColorStop(0.5, '#3730a3');
+        g.addColorStop(1,   '#1e3a8a');
+        ctx.fillStyle = g;
+
+        // Rounded rect manual (compatible con todos los browsers)
+        const r = S * 0.22;
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(S - r, 0);
+        ctx.arcTo(S, 0, S, r, r);
+        ctx.lineTo(S, S - r);
+        ctx.arcTo(S, S, S - r, S, r);
+        ctx.lineTo(r, S);
+        ctx.arcTo(0, S, 0, S - r, r);
+        ctx.lineTo(0, r);
+        ctx.arcTo(0, 0, r, 0, r);
+        ctx.closePath();
+        ctx.fill();
+
+        // Emoji
+        ctx.font = `${S * 0.52}px system-ui, Apple Color Emoji, serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('👗', S / 2, S / 2 + 4);
+
+        const link  = document.createElement('link');
+        link.rel    = 'apple-touch-icon';
+        link.href   = c.toDataURL('image/png');
+        document.head.appendChild(link);
+    } catch(_) {}
+})();
+
+// ── PWA: Registro del Service Worker ──────────────────────
+// Requiere HTTPS o localhost. En file:// se omite silenciosamente.
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+// ── INIT ──────────────────────────────────────────────────
+renderLP();
+</script>
+</body>
+</html>
