@@ -643,6 +643,68 @@
         }
         .lock-btn:hover  { filter: brightness(1.1); }
         .lock-btn:active { transform: scale(0.97); filter: brightness(0.95); }
+
+        /* ── CROP OVERLAY ─────────────────────────── */
+        #overlay-crop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 600;
+            flex-direction: column;
+            background: #000;
+        }
+        #overlay-crop.on { display: flex; }
+
+        .crop-topbar {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: max(0.9rem, calc(0.6rem + var(--sat))) 1.25rem 0.85rem;
+            background: rgba(10,2,26,0.97);
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+        }
+        .crop-topbar-title { font-size: 0.9rem; font-weight: 600; }
+        .crop-cancel-btn, .crop-confirm-btn {
+            background: none; border: none;
+            font-size: 0.9rem; font-family: inherit;
+            cursor: pointer; min-height: 44px; min-width: 72px;
+        }
+        .crop-cancel-btn  { color: var(--text-2); text-align: left; }
+        .crop-confirm-btn { color: var(--accent); font-weight: 700; text-align: right; }
+        .crop-confirm-btn:active { opacity: 0.7; }
+
+        .crop-stage {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #000;
+        }
+
+        #crop-img {
+            position: absolute;
+            pointer-events: none;
+            -webkit-user-drag: none;
+            user-select: none;
+        }
+
+        /* Canvas draws the mask + handles on top of the image */
+        #crop-overlay {
+            position: absolute;
+            inset: 0;
+            touch-action: none;
+            cursor: default;
+        }
+
+        .crop-hint {
+            flex-shrink: 0;
+            text-align: center;
+            font-size: 0.73rem;
+            color: rgba(255,255,255,0.28);
+            padding: 0.6rem 1rem max(0.9rem, calc(0.55rem + var(--sab)));
+            background: rgba(10,2,26,0.97);
+            border-top: 1px solid rgba(255,255,255,0.07);
+        }
     </style>
 </head>
 <body>
@@ -726,28 +788,40 @@
             <label>Categoría</label>
             <select id="categoria-input">
                 <option value="">— Selecciona —</option>
-                <optgroup label="Parte superior">
-                    <option>Polera</option><option>Camiseta</option>
+                <optgroup label="Superior">
+                    <option>Polera</option><option>Polera manga larga</option>
+                    <option>Camiseta</option><option>Top</option>
                     <option>Blusa</option><option>Camisa</option>
                 </optgroup>
-                <optgroup label="Parte inferior">
-                    <option>Pantalón</option><option>Jeans</option>
-                    <option>Falda</option><option>Shorts</option>
+                <optgroup label="Inferior">
+                    <option>Jeans</option><option>Pantalón de vestir</option>
+                    <option>Pantalón de tela</option><option>Short</option>
+                    <option>Bermuda</option><option>Falda corta</option>
+                    <option>Falda larga</option><option>Leggins</option>
                 </optgroup>
-                <optgroup label="Conjunto">
-                    <option>Vestido</option><option>Mono</option>
+                <optgroup label="Conjuntos">
+                    <option>Vestido corto</option><option>Vestido largo</option>
+                    <option>Enterito</option><option>Jumpsuit</option>
                 </optgroup>
-                <optgroup label="Abrigo">
-                    <option>Chaqueta</option><option>Abrigo</option>
-                    <option>Cárdigan</option><option>Sweater</option>
+                <optgroup label="Abrigos">
+                    <option>Polerón</option><option>Chaleco</option>
+                    <option>Cárdigan</option><option>Chompa</option>
+                    <option>Sweater</option><option>Blazer</option>
+                    <option>Chaqueta</option><option>Chaqueta de cuero</option>
+                    <option>Parka</option><option>Plumón</option>
+                    <option>Cortaviento</option>
                 </optgroup>
                 <optgroup label="Calzado">
-                    <option>Zapatos</option><option>Zapatillas</option>
-                    <option>Sandalias</option><option>Botas</option><option>Tacones</option>
+                    <option>Zapatos de vestir</option><option>Tacos</option>
+                    <option>Botas</option><option>Botines</option>
+                    <option>Zapatillas</option><option>Sandalias</option>
+                    <option>Ojotas</option>
                 </optgroup>
                 <optgroup label="Accesorios">
-                    <option>Bolso</option><option>Cinturón</option>
-                    <option>Sombrero</option><option>Bufanda</option><option>Joyería</option>
+                    <option>Bolso</option><option>Cartera</option>
+                    <option>Mochila</option><option>Cinturón</option>
+                    <option>Gorro</option><option>Bufanda</option>
+                    <option>Pañuelo</option><option>Lentes de sol</option>
                 </optgroup>
             </select>
         </div>
@@ -770,6 +844,20 @@
             <button class="btn-outfit" onclick="generarOutfit()">🎲 Otro outfit</button>
         </div>
     </div>
+</div>
+
+<!-- ── CROP OVERLAY ──────────────────────────────────── -->
+<div id="overlay-crop">
+    <div class="crop-topbar">
+        <button class="crop-cancel-btn" onclick="cancelarCrop()">Cancelar</button>
+        <span class="crop-topbar-title">Ajustar foto</span>
+        <button class="crop-confirm-btn" onclick="confirmarCrop()">Confirmar</button>
+    </div>
+    <div class="crop-stage" id="crop-stage">
+        <img id="crop-img" alt="" draggable="false">
+        <canvas id="crop-overlay"></canvas>
+    </div>
+    <div class="crop-hint">Arrastra las esquinas para recortar · Mueve la selección desde dentro</div>
 </div>
 
 <script>
@@ -816,24 +904,24 @@ el('lock-input').addEventListener('keydown', e => { if (e.key === 'Enter') verif
 const KEY = 'mi-closet-v1';
 
 const GRUPOS = [
-    { id:'superior',   label:'Superior',   emoji:'👕', cats:['Polera','Camiseta','Blusa','Camisa'] },
-    { id:'inferior',   label:'Inferior',   emoji:'👖', cats:['Pantalón','Jeans','Falda','Shorts'] },
-    { id:'conjuntos',  label:'Conjuntos',  emoji:'👗', cats:['Vestido','Mono'] },
-    { id:'abrigos',    label:'Abrigos',    emoji:'🧥', cats:['Chaqueta','Abrigo','Cárdigan','Sweater'] },
-    { id:'calzado',    label:'Calzado',    emoji:'👟', cats:['Zapatos','Zapatillas','Sandalias','Botas','Tacones'] },
-    { id:'accesorios', label:'Accesorios', emoji:'👜', cats:['Bolso','Cinturón','Sombrero','Bufanda','Joyería'] },
+    { id:'superior',   label:'Superior',   emoji:'👕', cats:['Polera','Polera manga larga','Camiseta','Top','Blusa','Camisa'] },
+    { id:'inferior',   label:'Inferior',   emoji:'👖', cats:['Jeans','Pantalón de vestir','Pantalón de tela','Short','Bermuda','Falda corta','Falda larga','Leggins'] },
+    { id:'conjuntos',  label:'Conjuntos',  emoji:'👗', cats:['Vestido corto','Vestido largo','Enterito','Jumpsuit'] },
+    { id:'abrigos',    label:'Abrigos',    emoji:'🧥', cats:['Polerón','Chaleco','Cárdigan','Chompa','Sweater','Blazer','Chaqueta','Chaqueta de cuero','Parka','Plumón','Cortaviento'] },
+    { id:'calzado',    label:'Calzado',    emoji:'👟', cats:['Zapatos de vestir','Tacos','Botas','Botines','Zapatillas','Sandalias','Ojotas'] },
+    { id:'accesorios', label:'Accesorios', emoji:'👜', cats:['Bolso','Cartera','Mochila','Cinturón','Gorro','Bufanda','Pañuelo','Lentes de sol'] },
 ];
 const G     = Object.fromEntries(GRUPOS.map(g => [g.id, g]));
 const CAT_G = {};
 GRUPOS.forEach(g => g.cats.forEach(c => (CAT_G[c] = g.id)));
 
 const OF = {
-    superior: ['Polera','Camiseta','Blusa','Camisa'],
-    inferior: ['Pantalón','Jeans','Falda','Shorts'],
-    conjunto: ['Vestido','Mono'],
-    abrigo:   ['Chaqueta','Abrigo','Cárdigan','Sweater'],
-    calzado:  ['Zapatos','Zapatillas','Sandalias','Botas','Tacones'],
-    accesorio:['Bolso','Cinturón','Sombrero','Bufanda','Joyería'],
+    superior: ['Polera','Polera manga larga','Camiseta','Top','Blusa','Camisa'],
+    inferior: ['Jeans','Pantalón de vestir','Pantalón de tela','Short','Bermuda','Falda corta','Falda larga','Leggins'],
+    conjunto: ['Vestido corto','Vestido largo','Enterito','Jumpsuit'],
+    abrigo:   ['Polerón','Chaleco','Cárdigan','Chompa','Sweater','Blazer','Chaqueta','Chaqueta de cuero','Parka','Plumón','Cortaviento'],
+    calzado:  ['Zapatos de vestir','Tacos','Botas','Botines','Zapatillas','Sandalias','Ojotas'],
+    accesorio:['Bolso','Cartera','Mochila','Cinturón','Gorro','Bufanda','Pañuelo','Lentes de sol'],
 };
 const ofG = cat => { for (const [k,v] of Object.entries(OF)) if (v.includes(cat)) return k; return 'otro'; };
 
@@ -849,6 +937,12 @@ let vista     = 'launchpad';
 let gActual   = null;
 let subFiltro = 'all';
 let foto64    = null;
+
+// Crop state
+let cropNatural   = { w: 0, h: 0 };
+let cropImgBounds = { x: 0, y: 0, w: 0, h: 0, scale: 1 };
+let cropRect      = { x: 0, y: 0, w: 0, h: 0 };
+let cropDragState = null;
 
 // ── NAVIGATION ────────────────────────────────────────────
 function irACategoria(gid) {
@@ -1119,15 +1213,218 @@ function previsualizarFoto(input) {
 }
 
 function cargarArchivo(file) {
+    if (file.type === 'image/heic' || file.type === 'image/heif') {
+        convertirHEIC(file)
+            .then(blob => mostrarCrop(blob))
+            .catch(() => alert('No se pudo convertir la imagen HEIC. Comparte la foto como JPEG desde la app de Fotos.'));
+        return;
+    }
     if (!file.type.startsWith('image/')) return;
-    comprimirImagen(file, data => {
-        if (!data) return;
-        foto64 = data;
-        el('foto-preview').src           = foto64;
-        el('foto-preview').style.display = 'block';
-        el('uz-ph').style.display        = 'none';
+    mostrarCrop(file);
+}
+
+function convertirHEIC(file) {
+    const run = () => window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 })
+        .then(r => Array.isArray(r) ? r[0] : r);
+    if (window.heic2any) return run();
+    return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+        s.onload = () => run().then(resolve).catch(reject);
+        s.onerror = reject;
+        document.head.appendChild(s);
     });
 }
+
+// ── CROP ──────────────────────────────────────────────────
+const HANDLE_R = 26;
+const MIN_CROP = 60;
+
+function mostrarCrop(file) {
+    const objUrl = URL.createObjectURL(file);
+    const img    = el('crop-img');
+    el('overlay-crop').classList.add('on');
+    img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        cropNatural = { w: img.naturalWidth, h: img.naturalHeight };
+        requestAnimationFrame(initCropLayout);
+    };
+    img.src = objUrl;
+}
+
+function initCropLayout() {
+    const stage  = el('crop-stage');
+    const canvas = el('crop-overlay');
+    const sw = stage.clientWidth, sh = stage.clientHeight;
+    canvas.width  = sw;
+    canvas.height = sh;
+
+    // Image: contain-fit (letterboxed) inside stage
+    const scale = Math.min(sw / cropNatural.w, sh / cropNatural.h);
+    const iw = cropNatural.w * scale, ih = cropNatural.h * scale;
+    const ix = (sw - iw) / 2,        iy = (sh - ih) / 2;
+    cropImgBounds = { x: ix, y: iy, w: iw, h: ih, scale };
+
+    const img = el('crop-img');
+    img.style.width  = iw + 'px';
+    img.style.height = ih + 'px';
+    img.style.left   = ix + 'px';
+    img.style.top    = iy + 'px';
+
+    const PAD = Math.min(iw, ih) * 0.06;
+    cropRect = { x: ix + PAD, y: iy + PAD, w: iw - PAD * 2, h: ih - PAD * 2 };
+    renderCropOverlay();
+}
+
+function renderCropOverlay() {
+    const canvas = el('crop-overlay');
+    const ctx    = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const { x, y, w, h } = cropRect;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Dark mask; punch transparent hole so image shows through
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.clearRect(x, y, w, h);
+
+    // Crop border
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth   = 1.5;
+    ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
+
+    // Rule-of-thirds grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth   = 0.7;
+    [1/3, 2/3].forEach(t => {
+        ctx.beginPath(); ctx.moveTo(x + w*t, y); ctx.lineTo(x + w*t, y+h); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, y + h*t); ctx.lineTo(x+w, y + h*t); ctx.stroke();
+    });
+
+    // L-shaped corner handles
+    const HS = 22;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth   = 3;
+    ctx.lineCap     = 'round';
+    [[x,y,1,1],[x+w,y,-1,1],[x,y+h,1,-1],[x+w,y+h,-1,-1]].forEach(([cx,cy,sx,sy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx*HS, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy*HS);
+        ctx.stroke();
+    });
+}
+
+function getCropHit(px, py) {
+    const { x, y, w, h } = cropRect;
+    for (const [id, cx, cy] of [['tl',x,y],['tr',x+w,y],['bl',x,y+h],['br',x+w,y+h]]) {
+        if (Math.hypot(px-cx, py-cy) < HANDLE_R) return id;
+    }
+    if (px >= x && px <= x+w && py >= y && py <= y+h) return 'move';
+    return null;
+}
+
+function updateCropDrag(px, py) {
+    const dx = px - cropDragState.startX, dy = py - cropDragState.startY;
+    const sr = cropDragState.startRect, ib = cropImgBounds;
+    let { x, y, w, h } = sr;
+    switch (cropDragState.type) {
+        case 'tl':
+            x = Math.max(ib.x, Math.min(sr.x + sr.w - MIN_CROP, sr.x + dx));
+            y = Math.max(ib.y, Math.min(sr.y + sr.h - MIN_CROP, sr.y + dy));
+            w = sr.x + sr.w - x; h = sr.y + sr.h - y; break;
+        case 'tr':
+            y = Math.max(ib.y, Math.min(sr.y + sr.h - MIN_CROP, sr.y + dy));
+            w = Math.max(MIN_CROP, Math.min(ib.x + ib.w - sr.x, sr.w + dx));
+            h = sr.y + sr.h - y; break;
+        case 'bl':
+            x = Math.max(ib.x, Math.min(sr.x + sr.w - MIN_CROP, sr.x + dx));
+            w = sr.x + sr.w - x;
+            h = Math.max(MIN_CROP, Math.min(ib.y + ib.h - sr.y, sr.h + dy)); break;
+        case 'br':
+            w = Math.max(MIN_CROP, Math.min(ib.x + ib.w - sr.x, sr.w + dx));
+            h = Math.max(MIN_CROP, Math.min(ib.y + ib.h - sr.y, sr.h + dy)); break;
+        case 'move':
+            x = Math.max(ib.x, Math.min(ib.x + ib.w - sr.w, sr.x + dx));
+            y = Math.max(ib.y, Math.min(ib.y + ib.h - sr.h, sr.y + dy)); break;
+    }
+    cropRect = { x, y, w, h };
+    renderCropOverlay();
+}
+
+function cancelarCrop() {
+    el('overlay-crop').classList.remove('on');
+    el('crop-img').src = '';
+}
+
+function confirmarCrop() {
+    const { x, y, w, h }        = cropRect;
+    const { x:ix, y:iy, scale } = cropImgBounds;
+    const srcX = (x - ix) / scale, srcY = (y - iy) / scale;
+    const srcW = w / scale,         srcH = h / scale;
+    const MAX  = 1200;
+    let outW = srcW, outH = srcH;
+    if (outW > MAX || outH > MAX) {
+        const r = Math.min(MAX/outW, MAX/outH);
+        outW = Math.round(outW*r); outH = Math.round(outH*r);
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = outW; canvas.height = outH;
+    canvas.getContext('2d').drawImage(el('crop-img'), srcX, srcY, srcW, srcH, 0, 0, outW, outH);
+    foto64 = canvas.toDataURL('image/jpeg', 0.82);
+    el('foto-preview').src           = foto64;
+    el('foto-preview').style.display = 'block';
+    el('uz-ph').style.display        = 'none';
+    el('overlay-crop').classList.remove('on');
+    el('crop-img').src = '';
+}
+
+(function setupCropEvents() {
+    const canvas = el('crop-overlay');
+
+    function coords(e) {
+        const r   = canvas.getBoundingClientRect();
+        const src = e.touches ? e.touches[0] : e;
+        return [src.clientX - r.left, src.clientY - r.top];
+    }
+
+    canvas.addEventListener('mousedown', e => {
+        const [px, py] = coords(e);
+        const hit = getCropHit(px, py);
+        if (!hit) return;
+        cropDragState = { type: hit, startX: px, startY: py, startRect: { ...cropRect } };
+        e.preventDefault();
+    });
+
+    document.addEventListener('mousemove', e => {
+        if (!el('overlay-crop').classList.contains('on')) return;
+        const r  = canvas.getBoundingClientRect();
+        const px = e.clientX - r.left, py = e.clientY - r.top;
+        if (!cropDragState) {
+            const C = { tl:'nw-resize', tr:'ne-resize', bl:'sw-resize', br:'se-resize', move:'move' };
+            canvas.style.cursor = C[getCropHit(px, py)] || 'default';
+            return;
+        }
+        updateCropDrag(px, py);
+    });
+
+    document.addEventListener('mouseup', () => cropDragState = null);
+
+    canvas.addEventListener('touchstart', e => {
+        const [px, py] = coords(e);
+        const hit = getCropHit(px, py);
+        if (!hit) return;
+        cropDragState = { type: hit, startX: px, startY: py, startRect: { ...cropRect } };
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', e => {
+        if (!cropDragState) return;
+        e.preventDefault();
+        const [px, py] = coords(e);
+        updateCropDrag(px, py);
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', () => cropDragState = null, { passive: true });
+})();
 
 // Paste ⌘+V
 document.addEventListener('paste', e => {
@@ -1144,7 +1441,7 @@ zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
 zone.addEventListener('drop', e => {
     e.preventDefault(); zone.classList.remove('drag-over');
     const f = e.dataTransfer.files[0];
-    if (f?.type.startsWith('image/')) cargarArchivo(f);
+    if (f) cargarArchivo(f);
 });
 
 // ── OUTFIT ────────────────────────────────────────────────
@@ -1208,7 +1505,7 @@ function buildOutfit(prendas) {
     });
 });
 document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { cerrarAgregar(); cerrarOutfit(); }
+    if (e.key === 'Escape') { cerrarAgregar(); cerrarOutfit(); cancelarCrop(); }
 });
 
 // ── PWA: Ícono apple-touch-icon generado vía canvas ───────
